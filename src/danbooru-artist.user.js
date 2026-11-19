@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Danbooru Artist on X.com (Twitter)
 // @namespace    https://danbooru.donmai.us/
-// @version      1.0.7
+// @version      1.0.8
 // @description  Adds a Danbooru icon to quickly open a profile on Danbooru
 // @author       MAKS11060
 // @icon         https://danbooru.donmai.us/favicon.ico
@@ -72,26 +72,57 @@ function invalidateCache(username) {
 }
 
 // ==================== Find Button ====================
-function findActionsContainer(nameContainer) {
-  let el = nameContainer
-  while (el && el !== document.body) {
-    el = el.parentElement
-    if (!el) break
+function findActionsContainer(postActions) {
+  // Самый надёжный вариант по реальному HTML
+  let right = postActions.querySelector('div.-me-\\[5px\\]')
+  if (right) return right
 
-    const lastChild = el.lastElementChild
-    if (lastChild && lastChild.querySelector('button[role="button"]')) {
-      return lastChild.firstElementChild || lastChild
+  // fallback на классы
+  right = postActions.querySelector('div[class*="-me-"][class*="shrink-0"]')
+  if (right) return right
+
+  // ещё один fallback — последний ребёнок, который flex + shrink-0
+  for (const child of postActions.children) {
+    if (child.classList.contains('flex') && child.classList.contains('shrink-0')) {
+      return child
+    }
+  }
+
+  return postActions.lastElementChild || null
+}
+
+function getUsername(root) {
+  const links = root.querySelectorAll('a[href^="/"]')
+  for (const a of links) {
+    const href = a.getAttribute('href') || ''
+    // только профиль: /username, без /status/
+    const m = href.match(/^\/([A-Za-z0-9_]+)(?:\/|$)/)
+    if (m && !href.includes('/status/')) {
+      return m[1]
     }
   }
   return null
 }
 
-// ==================== Main ====================
-function getUsername(container) {
-  const a = container.querySelector('a[href^="/"]')
-  return a ? a.getAttribute('href').split('/')[1] : null
+function processAll() {
+  document.querySelectorAll('[class*="post-actions"]').forEach((postActions) => {
+    // уже есть иконка в этом посте?
+    if (postActions.querySelector('.' + ICON_CLASS)) return
+
+    const actionsContainer = findActionsContainer(postActions)
+    if (!actionsContainer) return
+
+    // username берём из всего post-actions (там и имя, и @handle)
+    const username = getUsername(postActions)
+    if (!username) return
+
+    checkDanbooru(username).then((artistId) => {
+      addIcon(actionsContainer, username, artistId)
+    })
+  })
 }
 
+// ==================== Main ====================
 function checkDanbooru(username) {
   if (cache.has(username)) {
     console.log(`${LOG_PREFIX}[cache] match`, username)
@@ -144,9 +175,11 @@ function addIcon(container, username, artistId) {
 
   const wrapper = document.createElement('span')
   wrapper.className = ICON_CLASS
-  wrapper.style.marginLeft = '6px'
+  wrapper.style.margin = '0'
+  wrapper.style.marginRight = '2px'
   wrapper.style.display = 'inline-flex'
   wrapper.style.alignItems = 'center'
+  wrapper.style.flexShrink = '0'
   wrapper.style.userSelect = 'none'
 
   if (artistId) { // Link to Danbooru Artist
@@ -204,21 +237,12 @@ function addIcon(container, username, artistId) {
     wrapper.appendChild(button)
   }
 
-  container.appendChild(wrapper)
-}
-
-function processAll() {
-  document.querySelectorAll('div[data-testid="User-Name"]').forEach((nameContainer) => {
-    const actionsContainer = findActionsContainer(nameContainer)
-    if (!actionsContainer || actionsContainer.querySelector('.' + ICON_CLASS)) return
-
-    const username = getUsername(nameContainer)
-    if (!username) return
-
-    checkDanbooru(username).then((artistId) => {
-      addIcon(actionsContainer, username, artistId)
-    })
-  })
+  const before = container.firstElementChild
+  if (before) {
+    container.insertBefore(wrapper, before)
+  } else {
+    container.appendChild(wrapper)
+  }
 }
 
 // ===================== Polyfill =====================
