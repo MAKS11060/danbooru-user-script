@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         Danbooru Artist on X.com (Twitter)
 // @namespace    https://danbooru.donmai.us/
-// @version      1.0.8
+// @version      1.0.9
 // @description  Adds a Danbooru icon to quickly open a profile on Danbooru
-// @author       MAKS11060
+// @author       MAKS11060 & Grok
 // @icon         https://danbooru.donmai.us/favicon.ico
 // @homepage     https://github.com/MAKS11060/danbooru-user-script
 // @downloadURL  https://github.com/MAKS11060/danbooru-user-script/raw/main/src/danbooru-artist.user.js
@@ -14,7 +14,7 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_xmlhttpRequest
-// @resource     danbooruIcon https://www.google.com/s2/favicons?sz=64&domain=https://danbooru.donmai.us/favicon.ico
+// @resource     danbooruIcon https://danbooru.donmai.us/favicon.ico
 // @connect      danbooru.donmai.us
 // @run-at       document-end
 // ==/UserScript==
@@ -105,14 +105,15 @@ function getUsername(root) {
 }
 
 function processAll() {
-  document.querySelectorAll('[class*="post-actions"]').forEach((postActions) => {
-    // уже есть иконка в этом посте?
+  // новый класс + fallback на старый
+  const nodes = document.querySelectorAll('[class*="@container/post"], [class*="post-actions"]')
+
+  nodes.forEach((postActions) => {
     if (postActions.querySelector('.' + ICON_CLASS)) return
 
     const actionsContainer = findActionsContainer(postActions)
     if (!actionsContainer) return
 
-    // username берём из всего post-actions (там и имя, и @handle)
     const username = getUsername(postActions)
     if (!username) return
 
@@ -139,7 +140,7 @@ function checkDanbooru(username) {
         url,
         headers: {
           'accept': 'application/json',
-          'user-agent': UA
+          'user-agent': UA,
         },
         onload: (r) => {
           if (r.status === 200) {
